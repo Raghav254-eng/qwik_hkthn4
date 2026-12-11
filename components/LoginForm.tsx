@@ -1,18 +1,40 @@
 "use client";
 
-import { useActionState } from "react";
-import { authAction, type AuthActionState } from "@/app/login/actions";
-
-const initialState: AuthActionState = {};
+import { useRef, useState, useTransition } from "react";
+import {
+  loginAction,
+  signupAction,
+  type AuthActionState,
+} from "@/app/login/actions";
 
 export default function LoginForm() {
-  const [state, formAction, isPending] = useActionState(
-    authAction,
-    initialState
-  );
+  const formRef = useRef<HTMLFormElement>(null);
+  const [state, setState] = useState<AuthActionState>({});
+  const [isPending, startTransition] = useTransition();
+
+  function runAuth(action: (formData: FormData) => Promise<AuthActionState>) {
+    const form = formRef.current;
+    if (!form || !form.reportValidity()) return;
+
+    const formData = new FormData(form);
+    setState({});
+    startTransition(async () => {
+      const result = await action(formData);
+      if (result) {
+        setState(result);
+      }
+    });
+  }
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      ref={formRef}
+      onSubmit={(e) => {
+        e.preventDefault();
+        runAuth(loginAction);
+      }}
+      className="space-y-4"
+    >
       {state.error && (
         <div
           role="alert"
@@ -71,18 +93,15 @@ export default function LoginForm() {
       <div className="flex flex-col gap-2 pt-2 sm:flex-row">
         <button
           type="submit"
-          name="intent"
-          value="login"
           disabled={isPending}
           className="flex-1 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
         >
           {isPending ? "Please wait..." : "Log in"}
         </button>
         <button
-          type="submit"
-          name="intent"
-          value="signup"
+          type="button"
           disabled={isPending}
+          onClick={() => runAuth(signupAction)}
           className="flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-50"
         >
           {isPending ? "Please wait..." : "Sign up"}

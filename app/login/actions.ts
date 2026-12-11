@@ -23,46 +23,52 @@ function toFriendlyAuthError(message: string): string {
   return message || "Authentication failed. Please try again.";
 }
 
-export async function authAction(
-  _prevState: AuthActionState,
-  formData: FormData
-): Promise<AuthActionState> {
-  const intent = formData.get("intent");
-  const parsed = authSchema.safeParse({
+function parseCredentials(formData: FormData) {
+  return authSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
   });
+}
 
+export async function loginAction(
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = parseCredentials(formData);
   if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message ?? "Invalid input.";
-    return { error: firstIssue };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
 
-  const { email, password } = parsed.data;
   const supabase = await createClient();
-
-  if (intent === "signup") {
-    const { data, error } = await supabase.auth.signUp({ email, password });
-
-    if (error) {
-      return { error: toFriendlyAuthError(error.message) };
-    }
-
-    // When email confirmation is enabled in Supabase, signUp returns no session.
-    if (!data.session) {
-      return {
-        message:
-          "Check your email to confirm your account before logging in. To turn confirmation off for the hackathon, open Supabase Dashboard → Authentication → Providers → Email and disable Confirm email.",
-      };
-    }
-
-    redirect("/dashboard");
-  }
-
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
     return { error: toFriendlyAuthError(error.message) };
+  }
+
+  redirect("/dashboard");
+}
+
+export async function signupAction(
+  formData: FormData
+): Promise<AuthActionState> {
+  const parsed = parseCredentials(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp(parsed.data);
+
+  if (error) {
+    return { error: toFriendlyAuthError(error.message) };
+  }
+
+  // When email confirmation is enabled in Supabase, signUp returns no session.
+  if (!data.session) {
+    return {
+      message:
+        "Check your email to confirm your account before logging in. To turn confirmation off for the hackathon, open Supabase Dashboard → Authentication → Providers → Email and disable Confirm email.",
+    };
   }
 
   redirect("/dashboard");
