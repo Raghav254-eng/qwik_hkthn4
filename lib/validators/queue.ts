@@ -9,3 +9,13 @@ export const joinQueueSchema = z.object({
     .max(40, "Name must be 40 characters or fewer."),
   existingToken: z.string().trim().min(1).optional(),
 });
+
+export const tokenParamSchema = z
+  .string()
+  .trim()
+  .min(1, "Invalid ticket token.")
+  .max(128, "Invalid ticket token.");
+
+export const leaveQueueSchema = z.object({
+  token: tokenParamSchema,
+});
