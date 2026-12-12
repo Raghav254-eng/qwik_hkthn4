@@ -58,7 +58,7 @@ export default function JoinQueueForm({
   if (!isOpen) {
     return (
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-center text-sm text-zinc-600">
-        This queue is currently closed. Please check back later.
+        The queue is closed. Please check back later.
       </div>
     );
   }

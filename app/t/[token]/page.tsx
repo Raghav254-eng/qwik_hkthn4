@@ -58,6 +58,10 @@ function TicketStatusContent() {
       });
 
       if (res.status === 404) {
+        const slug = findAndClearStoredSlug(token, true);
+        if (slug) {
+          setShopSlug(slug);
+        }
         setNotFoundError(true);
         setError(null);
         setLoading(false);
@@ -66,7 +70,7 @@ function TicketStatusContent() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Could not load your ticket.");
+        setError("Reconnecting...");
         setLoading(false);
         return;
       }
@@ -82,7 +86,7 @@ function TicketStatusContent() {
         setShopSlug(slug);
       }
     } catch {
-      setError("Network error. Retrying...");
+      setError("Reconnecting...");
       setLoading(false);
     }
   }, [token]);
@@ -156,6 +160,9 @@ function TicketStatusContent() {
   }
 
   if (notFoundError) {
+    const fallbackHref = shopSlug ? `/q/${shopSlug}` : "/";
+    const fallbackLabel = shopSlug ? "Back to join page" : "Back to home";
+
     return (
       <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8">
         <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm">
@@ -164,10 +171,10 @@ function TicketStatusContent() {
             This ticket link is invalid or no longer exists.
           </p>
           <Link
-            href="/"
+            href={fallbackHref}
             className="mt-5 inline-block rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
           >
-            Back to home
+            {fallbackLabel}
           </Link>
         </div>
       </main>
@@ -177,19 +184,19 @@ function TicketStatusContent() {
   if (!ticket) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8">
-        <div className="w-full max-w-sm rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+        <div className="w-full max-w-sm rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
           <h1 className="text-lg font-semibold text-zinc-900">
-            Could not load ticket
+            Reconnecting...
           </h1>
           <p className="mt-2 text-sm text-zinc-600">
-            {error || "Please try again."}
+            Having trouble reaching the server. Retrying automatically.
           </p>
           <button
             type="button"
             onClick={fetchTicket}
             className="mt-4 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
           >
-            Retry
+            Retry now
           </button>
         </div>
       </main>

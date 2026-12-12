@@ -13,6 +13,7 @@ import {
 
 export type ShopActionState = {
   error?: string;
+  message?: string;
 };
 
 function slugifyName(name: string): string {
@@ -166,7 +167,7 @@ export async function callNextAction(shopId: string): Promise<ShopActionState> {
 
   // call_next is restricted to service_role; ownership was verified above.
   const admin = createAdminClient();
-  const { error } = await admin.rpc("call_next", {
+  const { data, error } = await admin.rpc("call_next", {
     p_shop_id: owned.shopId,
   });
 
@@ -175,6 +176,11 @@ export async function callNextAction(shopId: string): Promise<ShopActionState> {
   }
 
   revalidatePath("/dashboard");
+
+  if (!data || data.length === 0) {
+    return { message: "No one is waiting in the queue." };
+  }
+
   return {};
 }
 

@@ -28,6 +28,7 @@ export default function OwnerQueueControls({
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -37,14 +38,19 @@ export default function OwnerQueueControls({
     return () => clearInterval(interval);
   }, [router]);
 
-  function runAction(action: () => Promise<{ error?: string }>) {
+  function runAction(
+    action: () => Promise<{ error?: string; message?: string }>
+  ) {
     if (isPending) return;
     setError(null);
+    setMessage(null);
 
     startTransition(async () => {
       const result = await action();
       if (result?.error) {
         setError(result.error);
+      } else if (result?.message) {
+        setMessage(result.message);
       }
       router.refresh();
     });
@@ -70,9 +76,18 @@ export default function OwnerQueueControls({
         </div>
       )}
 
+      {message && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+        >
+          {message}
+        </div>
+      )}
+
       <button
         type="button"
-        disabled={isPending || waitingTickets.length === 0}
+        disabled={isPending}
         onClick={() => runAction(() => callNextAction(shopId))}
         className="w-full rounded-xl bg-zinc-900 px-5 py-4 text-base font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
       >
