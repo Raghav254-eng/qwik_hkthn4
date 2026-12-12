@@ -30,7 +30,11 @@ export default function LoginPage() {
         <div className="mt-6">
           <Suspense
             fallback={
-              <p className="text-sm text-zinc-500">Checking session...</p>
+              <div className="space-y-4 animate-pulse">
+                <div className="h-11 rounded-xl bg-zinc-200" />
+                <div className="h-11 rounded-xl bg-zinc-200" />
+                <div className="h-11 rounded-xl bg-zinc-200" />
+              </div>
             }
           >
             <LoginContent />

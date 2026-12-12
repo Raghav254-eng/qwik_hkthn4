@@ -152,8 +152,11 @@ function TicketStatusContent() {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-8">
-        <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-sm">
-          <p className="text-sm text-zinc-500">Loading your ticket...</p>
+        <div className="w-full max-w-sm space-y-5 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm animate-pulse">
+          <div className="h-5 w-1/2 rounded bg-zinc-200" />
+          <div className="mx-auto h-20 w-32 rounded-xl bg-zinc-200" />
+          <div className="h-20 rounded-xl bg-zinc-100" />
+          <div className="h-11 rounded-xl bg-zinc-200" />
         </div>
       </main>
     );
@@ -233,10 +236,10 @@ function TicketStatusContent() {
         </div>
 
         <div className="mt-6 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-600">
             Your token
           </p>
-          <p className="mt-1 text-6xl font-extrabold tracking-tight text-zinc-900">
+          <p className="mt-1 text-7xl font-black tracking-tight text-zinc-900">
             #{ticket.number}
           </p>
         </div>
@@ -297,7 +300,7 @@ function TicketStatusContent() {
                       type="button"
                       disabled={leaving}
                       onClick={handleLeaveQueue}
-                      className="flex-1 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                      className="min-h-[44px] flex-1 rounded-xl bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                     >
                       {leaving ? "Leaving..." : "Yes, leave"}
                     </button>
@@ -305,7 +308,7 @@ function TicketStatusContent() {
                       type="button"
                       disabled={leaving}
                       onClick={() => setConfirmingLeave(false)}
-                      className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-100"
+                      className="min-h-[44px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
                     >
                       Cancel
                     </button>
@@ -315,7 +318,7 @@ function TicketStatusContent() {
                 <button
                   type="button"
                   onClick={() => setConfirmingLeave(true)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
                 >
                   Leave queue
                 </button>
@@ -325,17 +328,19 @@ function TicketStatusContent() {
         )}
 
         {ticket.status === "called" && (
-          <div className="mt-6 rounded-xl bg-emerald-600 p-5 text-center text-white">
-            <p className="text-2xl font-bold">It&apos;s your turn!</p>
-            <p className="mt-1 text-sm text-emerald-50">
+          <div className="mt-6 rounded-2xl bg-emerald-600 p-6 text-center text-white shadow-md">
+            <p className="text-3xl font-black tracking-tight">
+              It&apos;s your turn!
+            </p>
+            <p className="mt-2 text-base font-medium text-emerald-50">
               Please head to the counter now.
             </p>
           </div>
         )}
 
         {ticket.status === "done" && (
-          <div className="mt-6 rounded-xl bg-zinc-100 p-5 text-center">
-            <p className="text-lg font-semibold text-zinc-900">Thank you</p>
+          <div className="mt-6 rounded-2xl bg-zinc-100 p-5 text-center">
+            <p className="text-lg font-bold text-zinc-900">Thank you</p>
             <p className="mt-1 text-sm text-zinc-600">
               Your visit is complete.
             </p>
@@ -343,21 +348,21 @@ function TicketStatusContent() {
         )}
 
         {ticket.status === "skipped" && (
-          <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-5 text-center">
-            <p className="text-base font-semibold text-amber-900">
+          <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-center">
+            <p className="text-base font-semibold text-amber-950">
               You were skipped. Please speak to the staff.
             </p>
           </div>
         )}
 
         {ticket.status === "left" && (
-          <div className="mt-6 rounded-xl bg-zinc-100 p-5 text-center">
-            <p className="text-lg font-semibold text-zinc-900">
+          <div className="mt-6 rounded-2xl bg-zinc-100 p-5 text-center">
+            <p className="text-lg font-bold text-zinc-900">
               You left the queue
             </p>
             <Link
               href={joinHref}
-              className="mt-4 inline-block rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
             >
               Back to join page
             </Link>

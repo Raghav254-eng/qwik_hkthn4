@@ -57,10 +57,10 @@ export default function ShopCard({
           onClick={handleToggle}
           disabled={isPending}
           aria-pressed={shop.is_open}
-          className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+          className={`min-h-[44px] rounded-full px-5 py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
             shop.is_open
-              ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-              : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300"
+              ? "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+              : "bg-zinc-200 text-zinc-800 hover:bg-zinc-300"
           }`}
         >
           {isPending ? "Updating..." : shop.is_open ? "Open" : "Closed"}
@@ -70,14 +70,14 @@ export default function ShopCard({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+          className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
         >
           {error}
         </div>
       )}
 
       <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-600">
           Public join link
         </p>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -86,12 +86,12 @@ export default function ShopCard({
             readOnly
             value={joinUrl}
             aria-label="Public join link"
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800"
+            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
           />
           <button
             type="button"
             onClick={handleCopy}
-            className="shrink-0 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+            className="min-h-[44px] shrink-0 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
           >
             {copied ? "Copied!" : "Copy"}
           </button>

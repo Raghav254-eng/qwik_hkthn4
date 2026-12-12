@@ -93,7 +93,7 @@ async function DashboardContent() {
   }
 
   return (
-    <div className="w-full max-w-lg space-y-6">
+    <div className="w-full max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-900">
@@ -105,28 +105,26 @@ async function DashboardContent() {
         <form action={logoutAction}>
           <button
             type="submit"
-            className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-100"
+            className="min-h-[44px] rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-100"
           >
             Log out
           </button>
         </form>
       </header>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-        {shopError ? (
+      {shopError ? (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
           <p role="alert" className="text-sm text-red-600">
             Could not load your shop. Please refresh the page.
           </p>
-        ) : shop ? (
-          <ShopCard shop={shop} joinUrl={`${appUrl}/q/${shop.slug}`} />
-        ) : (
+        </section>
+      ) : !shop ? (
+        <section className="mx-auto max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
           <CreateShopForm />
-        )}
-      </section>
-
-      {shop && (
-        <>
-          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+        </section>
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm lg:col-span-7">
             {queueReadError ? (
               <p role="alert" className="text-sm text-red-600">
                 Could not load queue tickets. Please refresh the page.
@@ -141,14 +139,20 @@ async function DashboardContent() {
             )}
           </section>
 
-          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <ShopQrCard
-              shopName={shop.name}
-              slug={shop.slug}
-              joinUrl={`${appUrl}/q/${shop.slug}`}
-            />
-          </section>
-        </>
+          <div className="space-y-6 lg:col-span-5">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <ShopCard shop={shop} joinUrl={`${appUrl}/q/${shop.slug}`} />
+            </section>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <ShopQrCard
+                shopName={shop.name}
+                slug={shop.slug}
+                joinUrl={`${appUrl}/q/${shop.slug}`}
+              />
+            </section>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -156,11 +160,15 @@ async function DashboardContent() {
 
 export default function DashboardPage() {
   return (
-    <main className="flex min-h-screen items-start justify-center bg-zinc-50 px-4 py-8">
+    <main className="flex min-h-screen items-start justify-center bg-zinc-50 px-4 py-6 sm:py-8">
       <Suspense
         fallback={
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-            <p className="text-sm text-zinc-500">Loading dashboard...</p>
+          <div className="w-full max-w-4xl space-y-6 animate-pulse">
+            <div className="h-20 rounded-2xl border border-zinc-200 bg-white" />
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="h-72 rounded-2xl border border-zinc-200 bg-white lg:col-span-7" />
+              <div className="h-72 rounded-2xl border border-zinc-200 bg-white lg:col-span-5" />
+            </div>
           </div>
         }
       >
