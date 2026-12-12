@@ -6,6 +6,7 @@ import { logoutAction } from "@/app/dashboard/actions";
 import CreateShopForm from "@/components/CreateShopForm";
 import OwnerQueueControls from "@/components/OwnerQueueControls";
 import ShopCard from "@/components/ShopCard";
+import ShopQrCard from "@/components/ShopQrCard";
 
 function formatJoinedTime(isoString: string): string {
   return new Intl.DateTimeFormat("en-IN", {
@@ -124,20 +125,30 @@ async function DashboardContent() {
       </section>
 
       {shop && (
-        <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-          {queueReadError ? (
-            <p role="alert" className="text-sm text-red-600">
-              Could not load queue tickets. Please refresh the page.
-            </p>
-          ) : (
-            <OwnerQueueControls
-              shopId={shop.id}
-              averageServiceMinutes={averageServiceMinutes}
-              calledTicket={calledTicket}
-              waitingTickets={waitingTickets}
+        <>
+          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            {queueReadError ? (
+              <p role="alert" className="text-sm text-red-600">
+                Could not load queue tickets. Please refresh the page.
+              </p>
+            ) : (
+              <OwnerQueueControls
+                shopId={shop.id}
+                averageServiceMinutes={averageServiceMinutes}
+                calledTicket={calledTicket}
+                waitingTickets={waitingTickets}
+              />
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <ShopQrCard
+              shopName={shop.name}
+              slug={shop.slug}
+              joinUrl={`${appUrl}/q/${shop.slug}`}
             />
-          )}
-        </section>
+          </section>
+        </>
       )}
     </div>
   );
