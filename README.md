@@ -35,6 +35,16 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Database setup
+
+Run these SQL files in your **Supabase SQL Editor** in this exact order:
+
+1. [supabase/schema.sql](supabase/schema.sql) — base `shops` and `tickets` tables, RLS policies, and `join_queue` / `call_next` functions
+2. [supabase/migrations/002_priority.sql](supabase/migrations/002_priority.sql) — priority tickets (`is_priority` + updated `call_next`)
+3. [supabase/migrations/003_no_show.sql](supabase/migrations/003_no_show.sql) — no-show tracking (`skipped_reason`)
+4. [supabase/migrations/004_share.sql](supabase/migrations/004_share.sql) — read-only share links (`share_token`)
+5. [supabase/migrations/005_feedback.sql](supabase/migrations/005_feedback.sql) — one-tap visit ratings (`rating`)
+
 ## Demo Data
 
 To populate your queue with 5 sample waiting customers (`Priya`, `Arun`, `Meena`, `Karthik`, `Divya`) before a live demo:

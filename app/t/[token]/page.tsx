@@ -20,6 +20,8 @@ type TicketData = {
   peopleAhead: number;
   estimatedWaitLabel: string;
   isShopOpen: boolean;
+  shareToken?: string;
+  hasRated?: boolean;
   calledAt?: string | null;
   serverNow?: string;
   skippedReason?: string | null;
@@ -107,6 +109,10 @@ function TicketStatusContent() {
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [turnFlash, setTurnFlash] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(NO_SHOW_SECONDS);
+  const [origin, setOrigin] = useState("");
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [submittingRating, setSubmittingRating] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const almostUpFiredRef = useRef(false);
@@ -157,23 +163,27 @@ function TicketStatusContent() {
 
   useEffect(() => {
     defaultTitleRef.current = document.title;
-    try {
-      if (localStorage.getItem(ALERTS_STORAGE_KEY) === "true") {
-        setAlertsEnabled(true);
+    const id = setTimeout(() => {
+      setOrigin(window.location.origin);
+      try {
+        if (localStorage.getItem(ALERTS_STORAGE_KEY) === "true") {
+          setAlertsEnabled(true);
+        }
+      } catch {
+        // Ignore localStorage errors.
       }
-    } catch {
-      // Ignore localStorage errors.
-    }
 
-    // Read slug on mount so we still know where to link if the user leaves.
-    const slug = findAndClearStoredSlug(token, false);
-    if (slug) {
-      setShopSlug(slug);
-    }
+      // Read slug on mount so we still know where to link if the user leaves.
+      const slug = findAndClearStoredSlug(token, false);
+      if (slug) {
+        setShopSlug(slug);
+      }
 
-    fetchTicket();
+      void fetchTicket();
+    }, 0);
 
     return () => {
+      clearTimeout(id);
       document.title = defaultTitleRef.current;
     };
   }, [fetchTicket, token]);
@@ -284,6 +294,44 @@ function TicketStatusContent() {
     setAlertsEnabled(true);
   }
 
+  async function handleCopyShareLink(url: string) {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    } catch {
+      // Ignore clipboard errors on unsupported browsers.
+    }
+  }
+
+  async function handleSubmitRating(rating: number) {
+    if (submittingRating) return;
+    setSubmittingRating(true);
+    setRatingError(null);
+
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, rating }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRatingError(data.error || "Could not save your rating.");
+        setSubmittingRating(false);
+        return;
+      }
+
+      setTicket((prev) => (prev ? { ...prev, hasRated: true } : prev));
+      setSubmittingRating(false);
+    } catch {
+      setRatingError("Network error. Please try again.");
+      setSubmittingRating(false);
+    }
+  }
+
   useEffect(() => {
     if (notFoundError) return;
     if (ticket && TERMINAL_STATUSES.includes(ticket.status)) return;
@@ -392,6 +440,13 @@ function TicketStatusContent() {
   const isCalled = ticket.status === "called";
   const isAlmostUp = ticket.status === "waiting" && ticket.peopleAhead <= 1;
   const joinHref = shopSlug ? `/q/${shopSlug}` : "/";
+  const shareUrl =
+    origin && ticket.shareToken ? `${origin}/s/${ticket.shareToken}` : "";
+  const whatsappUrl = shareUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `Follow my place in the queue at ${ticket.shopName}: ${shareUrl}`
+      )}`
+    : "#";
 
   return (
     <main
@@ -502,6 +557,31 @@ function TicketStatusContent() {
               </p>
             </div>
 
+            {shareUrl && (
+              <div className="mt-4 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-600">
+                  Share read-only link
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+                  >
+                    Share on WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyShareLink(shareUrl)}
+                    className="min-h-[44px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-100"
+                  >
+                    {copiedShare ? "Copied" : "Copy link"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-6">
               {leaveError && (
                 <p
@@ -578,10 +658,37 @@ function TicketStatusContent() {
 
         {ticket.status === "done" && (
           <div className="mt-6 rounded-2xl bg-zinc-100 p-5 text-center">
-            <p className="text-lg font-bold text-zinc-900">Thank you</p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Your visit is complete.
-            </p>
+            {ticket.hasRated ? (
+              <p className="text-lg font-bold text-zinc-900">Thank you!</p>
+            ) : (
+              <>
+                <p className="text-base font-bold text-zinc-900">
+                  How was your visit?
+                </p>
+                {ratingError && (
+                  <p
+                    role="alert"
+                    className="mt-2 text-xs font-medium text-red-600"
+                  >
+                    {ratingError}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      disabled={submittingRating}
+                      onClick={() => handleSubmitRating(star)}
+                      aria-label={`Rate ${star} out of 5 stars`}
+                      className="flex h-12 w-12 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-zinc-300 bg-white text-2xl text-amber-500 transition-colors hover:border-amber-400 hover:bg-amber-50 disabled:opacity-50"
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 

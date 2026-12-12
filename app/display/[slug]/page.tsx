@@ -73,7 +73,10 @@ function DisplayBoardContent() {
   }, [slug]);
 
   useEffect(() => {
-    fetchDisplay();
+    const id = setTimeout(() => {
+      void fetchDisplay();
+    }, 0);
+    return () => clearTimeout(id);
   }, [fetchDisplay]);
 
   useEffect(() => {

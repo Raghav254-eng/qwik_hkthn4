@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leaveQueueSchema } from "@/lib/validators/queue";
 
+const isLeaveRateLimited = createRateLimiter(15, 60_000);
+
 export async function POST(request: Request) {
+  if (isLeaveRateLimited(request)) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait a moment." },
+      { status: 429 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

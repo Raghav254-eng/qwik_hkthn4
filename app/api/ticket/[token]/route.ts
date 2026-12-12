@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { getShopWaitEstimate } from "@/lib/queue";
-import { isTicketAhead } from "@/lib/queue/position";
+import { getTicketStatusByColumn } from "@/lib/queue";
 import { tokenParamSchema } from "@/lib/validators/queue";
 
 export async function GET(
@@ -18,89 +16,37 @@ export async function GET(
     );
   }
 
-  const token = parsed.data;
-  const admin = createAdminClient();
-
-  const { data: ticket, error: ticketError } = await admin
-    .from("tickets")
-    .select("shop_id, number, status, is_priority, called_at, skipped_reason")
-    .eq("token", token)
-    .maybeSingle();
-
-  if (ticketError) {
+  const result = await getTicketStatusByColumn("token", parsed.data);
+  if (!result.ok) {
     return NextResponse.json(
-      { error: "Could not load ticket. Please try again." },
-      { status: 500 }
+      { error: result.error },
+      { status: result.status }
     );
   }
 
-  if (!ticket) {
-    return NextResponse.json({ error: "Ticket not found." }, { status: 404 });
-  }
-
-  const { data: shop, error: shopError } = await admin
-    .from("shops")
-    .select("id, name, default_service_minutes, is_open")
-    .eq("id", ticket.shop_id)
-    .maybeSingle();
-
-  if (shopError || !shop) {
-    return NextResponse.json(
-      { error: "Could not load shop details." },
-      { status: 500 }
-    );
-  }
-
-  let peopleAhead = 0;
-  let position = 0;
-  let estimatedWaitLabel = "Next up";
-
-  if (ticket.status === "waiting") {
-    const { data: waitingTickets, error: waitingError } = await admin
-      .from("tickets")
-      .select("number, is_priority")
-      .eq("shop_id", shop.id)
-      .eq("status", "waiting");
-
-    if (waitingError) {
-      return NextResponse.json(
-        { error: "Could not calculate queue position." },
-        { status: 500 }
-      );
-    }
-
-    peopleAhead = (waitingTickets ?? []).filter((candidate) =>
-      isTicketAhead(candidate, ticket)
-    ).length;
-    position = peopleAhead + 1;
-
-    const waitEstimate = await getShopWaitEstimate(
-      shop.id,
-      peopleAhead,
-      shop.default_service_minutes
-    );
-    estimatedWaitLabel = waitEstimate.label;
-  }
+  const ticket = result.data;
 
   return NextResponse.json(
     {
-      shopName: shop.name,
+      shopName: ticket.shopName,
       number: ticket.number,
       status: ticket.status,
-      isPriority: ticket.is_priority,
-      position,
-      peopleAhead,
-      estimatedWaitLabel,
-      isShopOpen: shop.is_open,
+      isPriority: ticket.isPriority,
+      position: ticket.position,
+      peopleAhead: ticket.peopleAhead,
+      estimatedWaitLabel: ticket.estimatedWaitLabel,
+      isShopOpen: ticket.isShopOpen,
+      shareToken: ticket.shareToken,
+      hasRated: ticket.hasRated,
       ...(ticket.status === "called"
         ? {
-            calledAt: ticket.called_at,
+            calledAt: ticket.calledAt,
             serverNow: new Date().toISOString(),
           }
         : {}),
       ...(ticket.status === "skipped"
         ? {
-            skippedReason: ticket.skipped_reason,
+            skippedReason: ticket.skippedReason,
           }
         : {}),
     },

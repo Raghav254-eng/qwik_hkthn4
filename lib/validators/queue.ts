@@ -19,3 +19,12 @@ export const tokenParamSchema = z
 export const leaveQueueSchema = z.object({
   token: tokenParamSchema,
 });
+
+export const feedbackSchema = z.object({
+  token: tokenParamSchema,
+  rating: z
+    .number()
+    .int("Rating must be a whole number.")
+    .min(1, "Rating must be between 1 and 5.")
+    .max(5, "Rating must be between 1 and 5."),
+});

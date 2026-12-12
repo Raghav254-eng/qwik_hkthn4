@@ -26,12 +26,16 @@ export type QueueTicketItem = {
 export default function OwnerQueueControls({
   shopId,
   averageServiceMinutes,
+  averageRatingToday,
+  ratingCountToday,
   calledTicket,
   serverNow,
   waitingTickets,
 }: {
   shopId: string;
   averageServiceMinutes: number;
+  averageRatingToday: number | null;
+  ratingCountToday: number;
   calledTicket: {
     id: string;
     number: number;
@@ -97,6 +101,13 @@ export default function OwnerQueueControls({
         <span>Avg service: {formattedAvg} min</span>
         <span>{waitingTickets.length} waiting</span>
       </div>
+
+      {averageRatingToday !== null && ratingCountToday > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-950">
+          Average rating today: {averageRatingToday.toFixed(1)} ★ (
+          {ratingCountToday} {ratingCountToday === 1 ? "rating" : "ratings"})
+        </div>
+      )}
 
       {error && (
         <div

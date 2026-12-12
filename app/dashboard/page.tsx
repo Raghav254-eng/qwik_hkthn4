@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { estimateWait, toOldestFirstDurations } from "@/lib/queue/estimate";
@@ -51,10 +52,20 @@ async function DashboardContent() {
     joinedLabel: string;
   }[] = [];
   let averageServiceMinutes = shop?.default_service_minutes ?? 10;
+  let averageRatingToday: number | null = null;
+  let ratingCountToday = 0;
   let queueReadError = false;
 
   if (shop) {
-    const [calledRes, waitingRes, doneRes] = await Promise.all([
+    const istDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const todayStartIso = new Date(`${istDate}T00:00:00+05:30`).toISOString();
+
+    const [calledRes, waitingRes, doneRes, ratingsRes] = await Promise.all([
       supabase
         .from("tickets")
         .select("id, number, customer_name, called_at")
@@ -79,9 +90,20 @@ async function DashboardContent() {
         .not("done_at", "is", null)
         .order("done_at", { ascending: false })
         .limit(10),
+      supabase
+        .from("tickets")
+        .select("rating")
+        .eq("shop_id", shop.id)
+        .not("rating", "is", null)
+        .gte("done_at", todayStartIso),
     ]);
 
-    if (calledRes.error || waitingRes.error || doneRes.error) {
+    if (
+      calledRes.error ||
+      waitingRes.error ||
+      doneRes.error ||
+      ratingsRes.error
+    ) {
       queueReadError = true;
     } else {
       calledTicket = calledRes.data;
@@ -101,6 +123,15 @@ async function DashboardContent() {
         toOldestFirstDurations(doneRes.data),
         shop.default_service_minutes
       ).avgMinutes;
+
+      const ratings = (ratingsRes.data ?? [])
+        .map((row) => row.rating)
+        .filter((r): r is number => typeof r === "number");
+      if (ratings.length > 0) {
+        ratingCountToday = ratings.length;
+        averageRatingToday =
+          ratings.reduce((sum, r) => sum + r, 0) / ratings.length;
+      }
     }
   }
 
@@ -114,14 +145,22 @@ async function DashboardContent() {
           <p className="text-sm text-zinc-600">{user.email}</p>
         </div>
 
-        <form action={logoutAction}>
-          <button
-            type="submit"
-            className="min-h-[44px] rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-100"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/analytics"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-800 transition-colors hover:bg-indigo-100"
           >
-            Log out
-          </button>
-        </form>
+            Analytics
+          </Link>
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="min-h-[44px] rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-100"
+            >
+              Log out
+            </button>
+          </form>
+        </div>
       </header>
 
       {shopError ? (
@@ -145,6 +184,8 @@ async function DashboardContent() {
               <OwnerQueueControls
                 shopId={shop.id}
                 averageServiceMinutes={averageServiceMinutes}
+                averageRatingToday={averageRatingToday}
+                ratingCountToday={ratingCountToday}
                 calledTicket={calledTicket}
                 serverNow={new Date().toISOString()}
                 waitingTickets={waitingTickets}
