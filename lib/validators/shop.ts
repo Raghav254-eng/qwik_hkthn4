@@ -17,3 +17,12 @@ export const toggleShopSchema = z.object({
   shopId: z.string().uuid("Invalid shop ID."),
   isOpen: z.boolean(),
 });
+
+export const shopActionSchema = z.object({
+  shopId: z.string().uuid("Invalid shop ID."),
+});
+
+export const ticketActionSchema = z.object({
+  shopId: z.string().uuid("Invalid shop ID."),
+  ticketId: z.string().uuid("Invalid ticket ID."),
+});

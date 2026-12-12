@@ -1,9 +1,19 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { computeAverageServiceMinutes } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 import { logoutAction } from "@/app/dashboard/actions";
 import CreateShopForm from "@/components/CreateShopForm";
+import OwnerQueueControls from "@/components/OwnerQueueControls";
 import ShopCard from "@/components/ShopCard";
+
+function formatJoinedTime(isoString: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(isoString));
+}
 
 async function DashboardContent() {
   const supabase = await createClient();
@@ -24,6 +34,62 @@ async function DashboardContent() {
   const appUrl = (
     process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
   ).replace(/\/+$/, "");
+
+  let calledTicket: { id: string; number: number; customer_name: string } | null =
+    null;
+  let waitingTickets: {
+    id: string;
+    number: number;
+    customer_name: string;
+    joinedLabel: string;
+  }[] = [];
+  let averageServiceMinutes = shop?.default_service_minutes ?? 10;
+  let queueReadError = false;
+
+  if (shop) {
+    const [calledRes, waitingRes, doneRes] = await Promise.all([
+      supabase
+        .from("tickets")
+        .select("id, number, customer_name")
+        .eq("shop_id", shop.id)
+        .eq("status", "called")
+        .order("called_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("tickets")
+        .select("id, number, customer_name, joined_at")
+        .eq("shop_id", shop.id)
+        .eq("status", "waiting")
+        .order("number", { ascending: true })
+        .order("joined_at", { ascending: true }),
+      supabase
+        .from("tickets")
+        .select("called_at, done_at")
+        .eq("shop_id", shop.id)
+        .eq("status", "done")
+        .not("called_at", "is", null)
+        .not("done_at", "is", null)
+        .order("done_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    if (calledRes.error || waitingRes.error || doneRes.error) {
+      queueReadError = true;
+    } else {
+      calledTicket = calledRes.data;
+      waitingTickets = (waitingRes.data ?? []).map((ticket) => ({
+        id: ticket.id,
+        number: ticket.number,
+        customer_name: ticket.customer_name,
+        joinedLabel: formatJoinedTime(ticket.joined_at),
+      }));
+      averageServiceMinutes = computeAverageServiceMinutes(
+        doneRes.data,
+        shop.default_service_minutes
+      );
+    }
+  }
 
   return (
     <div className="w-full max-w-lg space-y-6">
@@ -56,13 +122,30 @@ async function DashboardContent() {
           <CreateShopForm />
         )}
       </section>
+
+      {shop && (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+          {queueReadError ? (
+            <p role="alert" className="text-sm text-red-600">
+              Could not load queue tickets. Please refresh the page.
+            </p>
+          ) : (
+            <OwnerQueueControls
+              shopId={shop.id}
+              averageServiceMinutes={averageServiceMinutes}
+              calledTicket={calledTicket}
+              waitingTickets={waitingTickets}
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <main className="flex min-h-screen items-start justify-center bg-zinc-50 px-4 py-8 sm:items-center">
+    <main className="flex min-h-screen items-start justify-center bg-zinc-50 px-4 py-8">
       <Suspense
         fallback={
           <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">

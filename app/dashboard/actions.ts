@@ -2,8 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { createShopSchema, toggleShopSchema } from "@/lib/validators/shop";
+import {
+  createShopSchema,
+  shopActionSchema,
+  ticketActionSchema,
+  toggleShopSchema,
+} from "@/lib/validators/shop";
 
 export type ShopActionState = {
   error?: string;
@@ -117,6 +123,113 @@ export async function toggleShopOpenAction(
 
   if (error) {
     return { error: "Could not update queue status. Please try again." };
+  }
+
+  revalidatePath("/dashboard");
+  return {};
+}
+
+async function requireOwnedShop(shopId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: shop, error } = await supabase
+    .from("shops")
+    .select("id")
+    .eq("id", shopId)
+    .eq("owner_id", user.id)
+    .maybeSingle();
+
+  if (error || !shop) {
+    return null;
+  }
+
+  return { supabase, shopId: shop.id };
+}
+
+export async function callNextAction(shopId: string): Promise<ShopActionState> {
+  const parsed = shopActionSchema.safeParse({ shopId });
+  if (!parsed.success) {
+    return { error: "Invalid shop ID." };
+  }
+
+  const owned = await requireOwnedShop(parsed.data.shopId);
+  if (!owned) {
+    return { error: "You do not have permission to manage this queue." };
+  }
+
+  // call_next is restricted to service_role; ownership was verified above.
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("call_next", {
+    p_shop_id: owned.shopId,
+  });
+
+  if (error) {
+    return { error: "Could not call next customer. Please try again." };
+  }
+
+  revalidatePath("/dashboard");
+  return {};
+}
+
+export async function markDoneAction(
+  shopId: string,
+  ticketId: string
+): Promise<ShopActionState> {
+  const parsed = ticketActionSchema.safeParse({ shopId, ticketId });
+  if (!parsed.success) {
+    return { error: "Invalid request." };
+  }
+
+  const owned = await requireOwnedShop(parsed.data.shopId);
+  if (!owned) {
+    return { error: "You do not have permission to manage this queue." };
+  }
+
+  const { error } = await owned.supabase
+    .from("tickets")
+    .update({ status: "done", done_at: new Date().toISOString() })
+    .eq("id", parsed.data.ticketId)
+    .eq("shop_id", owned.shopId)
+    .eq("status", "called");
+
+  if (error) {
+    return { error: "Could not mark ticket as done. Please try again." };
+  }
+
+  revalidatePath("/dashboard");
+  return {};
+}
+
+export async function skipTicketAction(
+  shopId: string,
+  ticketId: string
+): Promise<ShopActionState> {
+  const parsed = ticketActionSchema.safeParse({ shopId, ticketId });
+  if (!parsed.success) {
+    return { error: "Invalid request." };
+  }
+
+  const owned = await requireOwnedShop(parsed.data.shopId);
+  if (!owned) {
+    return { error: "You do not have permission to manage this queue." };
+  }
+
+  const { error } = await owned.supabase
+    .from("tickets")
+    .update({ status: "skipped" })
+    .eq("id", parsed.data.ticketId)
+    .eq("shop_id", owned.shopId)
+    .eq("status", "waiting");
+
+  if (error) {
+    return { error: "Could not skip ticket. Please try again." };
   }
 
   revalidatePath("/dashboard");
