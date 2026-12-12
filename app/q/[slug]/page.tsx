@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { estimateWaitMinutes, getAverageServiceMinutes } from "@/lib/queue";
+import { getShopWaitEstimate } from "@/lib/queue";
+import { isTicketAhead } from "@/lib/queue/position";
 import JoinQueueForm from "@/components/JoinQueueForm";
 
 async function ShopJoinContent({
@@ -26,22 +27,25 @@ async function ShopJoinContent({
     notFound();
   }
 
-  const { count: waitingCount, error: countError } = await admin
+  const { data: waitingTickets, error: waitingError } = await admin
     .from("tickets")
-    .select("id", { count: "exact", head: true })
+    .select("number, is_priority")
     .eq("shop_id", shop.id)
     .eq("status", "waiting");
 
-  if (countError) {
+  if (waitingError) {
     throw new Error("Failed to load queue count.");
   }
 
-  const peopleWaiting = waitingCount ?? 0;
-  const avgMinutes = await getAverageServiceMinutes(
+  const newJoiner = { number: Number.MAX_SAFE_INTEGER, is_priority: false };
+  const peopleWaiting = (waitingTickets ?? []).filter((candidate) =>
+    isTicketAhead(candidate, newJoiner)
+  ).length;
+  const waitEstimate = await getShopWaitEstimate(
     shop.id,
+    peopleWaiting,
     shop.default_service_minutes
   );
-  const estimatedWait = estimateWaitMinutes(peopleWaiting, avgMinutes);
 
   return (
     <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
@@ -74,7 +78,7 @@ async function ShopJoinContent({
             Est. wait
           </p>
           <p className="mt-1 text-2xl font-bold text-zinc-900">
-            {estimatedWait} min
+            {waitEstimate.label}
           </p>
         </div>
       </div>

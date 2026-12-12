@@ -8,6 +8,7 @@ import {
   createShopSchema,
   shopActionSchema,
   ticketActionSchema,
+  togglePrioritySchema,
   toggleShopSchema,
 } from "@/lib/validators/shop";
 
@@ -239,5 +240,82 @@ export async function skipTicketAction(
   }
 
   revalidatePath("/dashboard");
+  return {};
+}
+
+export async function togglePriority(
+  shopId: string,
+  ticketId: string,
+  isPriority: boolean
+): Promise<ShopActionState> {
+  const parsed = togglePrioritySchema.safeParse({
+    shopId,
+    ticketId,
+    isPriority,
+  });
+  if (!parsed.success) {
+    return { error: "Invalid request." };
+  }
+
+  const owned = await requireOwnedShop(parsed.data.shopId);
+  if (!owned) {
+    return { error: "You do not have permission to manage this queue." };
+  }
+
+  const { error } = await owned.supabase
+    .from("tickets")
+    .update({ is_priority: parsed.data.isPriority })
+    .eq("id", parsed.data.ticketId)
+    .eq("shop_id", owned.shopId)
+    .eq("status", "waiting");
+
+  if (error) {
+    return { error: "Could not update priority. Please try again." };
+  }
+
+  revalidatePath("/dashboard");
+  return {};
+}
+
+export async function noShowAndCallNext(
+  shopId: string,
+  ticketId: string
+): Promise<ShopActionState> {
+  const parsed = ticketActionSchema.safeParse({ shopId, ticketId });
+  if (!parsed.success) {
+    return { error: "Invalid request." };
+  }
+
+  const owned = await requireOwnedShop(parsed.data.shopId);
+  if (!owned) {
+    return { error: "You do not have permission to manage this queue." };
+  }
+
+  const { error: skipError } = await owned.supabase
+    .from("tickets")
+    .update({ status: "skipped", skipped_reason: "no_show" })
+    .eq("id", parsed.data.ticketId)
+    .eq("shop_id", owned.shopId)
+    .eq("status", "called");
+
+  if (skipError) {
+    return { error: "Could not mark ticket as no-show. Please try again." };
+  }
+
+  const admin = createAdminClient();
+  const { data, error: callError } = await admin.rpc("call_next", {
+    p_shop_id: owned.shopId,
+  });
+
+  if (callError) {
+    return { error: "Marked no-show, but could not call the next customer." };
+  }
+
+  revalidatePath("/dashboard");
+
+  if (!data || data.length === 0) {
+    return { message: "Marked no-show. No one else is waiting." };
+  }
+
   return {};
 }

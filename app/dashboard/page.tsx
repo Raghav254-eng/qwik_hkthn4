@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { computeAverageServiceMinutes } from "@/lib/queue";
+import { estimateWait, toOldestFirstDurations } from "@/lib/queue/estimate";
+import { isTicketAhead } from "@/lib/queue/position";
 import { createClient } from "@/lib/supabase/server";
 import { logoutAction } from "@/app/dashboard/actions";
 import CreateShopForm from "@/components/CreateShopForm";
@@ -36,12 +37,17 @@ async function DashboardContent() {
     process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
   ).replace(/\/+$/, "");
 
-  let calledTicket: { id: string; number: number; customer_name: string } | null =
-    null;
+  let calledTicket: {
+    id: string;
+    number: number;
+    customer_name: string;
+    called_at: string | null;
+  } | null = null;
   let waitingTickets: {
     id: string;
     number: number;
     customer_name: string;
+    is_priority: boolean;
     joinedLabel: string;
   }[] = [];
   let averageServiceMinutes = shop?.default_service_minutes ?? 10;
@@ -51,7 +57,7 @@ async function DashboardContent() {
     const [calledRes, waitingRes, doneRes] = await Promise.all([
       supabase
         .from("tickets")
-        .select("id, number, customer_name")
+        .select("id, number, customer_name, called_at")
         .eq("shop_id", shop.id)
         .eq("status", "called")
         .order("called_at", { ascending: false })
@@ -59,7 +65,7 @@ async function DashboardContent() {
         .maybeSingle(),
       supabase
         .from("tickets")
-        .select("id, number, customer_name, joined_at")
+        .select("id, number, customer_name, joined_at, is_priority")
         .eq("shop_id", shop.id)
         .eq("status", "waiting")
         .order("number", { ascending: true })
@@ -79,16 +85,22 @@ async function DashboardContent() {
       queueReadError = true;
     } else {
       calledTicket = calledRes.data;
-      waitingTickets = (waitingRes.data ?? []).map((ticket) => ({
-        id: ticket.id,
-        number: ticket.number,
-        customer_name: ticket.customer_name,
-        joinedLabel: formatJoinedTime(ticket.joined_at),
-      }));
-      averageServiceMinutes = computeAverageServiceMinutes(
-        doneRes.data,
+      waitingTickets = (waitingRes.data ?? [])
+        .map((ticket) => ({
+          id: ticket.id,
+          number: ticket.number,
+          customer_name: ticket.customer_name,
+          is_priority: ticket.is_priority,
+          joinedLabel: formatJoinedTime(ticket.joined_at),
+        }))
+        .sort((a, b) =>
+          isTicketAhead(a, b) ? -1 : isTicketAhead(b, a) ? 1 : 0
+        );
+      averageServiceMinutes = estimateWait(
+        0,
+        toOldestFirstDurations(doneRes.data),
         shop.default_service_minutes
-      );
+      ).avgMinutes;
     }
   }
 
@@ -134,6 +146,7 @@ async function DashboardContent() {
                 shopId={shop.id}
                 averageServiceMinutes={averageServiceMinutes}
                 calledTicket={calledTicket}
+                serverNow={new Date().toISOString()}
                 waitingTickets={waitingTickets}
               />
             )}
@@ -141,7 +154,11 @@ async function DashboardContent() {
 
           <div className="space-y-6 lg:col-span-5">
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-              <ShopCard shop={shop} joinUrl={`${appUrl}/q/${shop.slug}`} />
+              <ShopCard
+                shop={shop}
+                joinUrl={`${appUrl}/q/${shop.slug}`}
+                displayUrl={`${appUrl}/display/${shop.slug}`}
+              />
             </section>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">

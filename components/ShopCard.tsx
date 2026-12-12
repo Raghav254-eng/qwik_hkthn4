@@ -14,12 +14,14 @@ type Shop = {
 export default function ShopCard({
   shop,
   joinUrl,
+  displayUrl,
 }: {
   shop: Shop;
   joinUrl: string;
+  displayUrl: string;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<"join" | "display" | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function handleToggle() {
@@ -32,11 +34,11 @@ export default function ShopCard({
     });
   }
 
-  async function handleCopy() {
+  async function handleCopy(url: string, key: "join" | "display") {
     try {
-      await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(url);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
     } catch {
       setError("Could not copy link. Please copy it manually.");
     }
@@ -90,12 +92,42 @@ export default function ShopCard({
           />
           <button
             type="button"
-            onClick={handleCopy}
+            onClick={() => handleCopy(joinUrl, "join")}
             className="min-h-[44px] shrink-0 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
           >
-            {copied ? "Copied!" : "Copy"}
+            {copiedKey === "join" ? "Copied!" : "Copy"}
           </button>
         </div>
+      </div>
+
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-600">
+          Waiting-room display board
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            readOnly
+            value={displayUrl}
+            aria-label="Display board link"
+            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
+          />
+          <button
+            type="button"
+            onClick={() => handleCopy(displayUrl, "display")}
+            className="min-h-[44px] shrink-0 rounded-xl border border-zinc-300 bg-white px-5 py-2 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-100"
+          >
+            {copiedKey === "display" ? "Copied!" : "Copy"}
+          </button>
+        </div>
+        <a
+          href={displayUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800"
+        >
+          Open display board
+        </a>
       </div>
     </div>
   );

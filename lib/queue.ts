@@ -1,47 +1,20 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-type FinishedTicketTiming = {
-  called_at: string | null;
-  done_at: string | null;
-};
-
-export function computeAverageServiceMinutes(
-  finishedTickets: FinishedTicketTiming[] | null | undefined,
-  defaultServiceMinutes: number
-): number {
-  if (!finishedTickets || finishedTickets.length === 0) {
-    return defaultServiceMinutes;
-  }
-
-  const durations: number[] = [];
-  for (const ticket of finishedTickets) {
-    if (!ticket.called_at || !ticket.done_at) continue;
-    const diffMs =
-      new Date(ticket.done_at).getTime() - new Date(ticket.called_at).getTime();
-    if (Number.isFinite(diffMs) && diffMs >= 0) {
-      durations.push(diffMs / 60000);
-    }
-  }
-
-  if (durations.length === 0) {
-    return defaultServiceMinutes;
-  }
-
-  const average =
-    durations.reduce((sum, minutes) => sum + minutes, 0) / durations.length;
-
-  return Math.min(60, Math.max(1, average));
-}
+import {
+  estimateWait,
+  toOldestFirstDurations,
+  type WaitEstimate,
+} from "@/lib/queue/estimate";
 
 /**
- * Computes average service time in minutes from the last 10 finished tickets,
- * clamped to [1, 60], falling back to defaultServiceMinutes.
+ * Loads the shop's last 10 finished tickets via the admin client and
+ * returns the wait estimate using the shared estimateWait helper.
  */
-export async function getAverageServiceMinutes(
+export async function getShopWaitEstimate(
   shopId: string,
+  peopleAhead: number,
   defaultServiceMinutes: number
-): Promise<number> {
+): Promise<WaitEstimate> {
   const admin = createAdminClient();
 
   const { data: finishedTickets, error } = await admin
@@ -55,16 +28,9 @@ export async function getAverageServiceMinutes(
     .limit(10);
 
   if (error) {
-    return defaultServiceMinutes;
+    return estimateWait(peopleAhead, [], defaultServiceMinutes);
   }
 
-  return computeAverageServiceMinutes(finishedTickets, defaultServiceMinutes);
-}
-
-export function estimateWaitMinutes(
-  peopleAhead: number,
-  averageServiceMinutes: number
-): number {
-  if (peopleAhead <= 0) return 0;
-  return Math.ceil(peopleAhead * averageServiceMinutes);
+  const durations = toOldestFirstDurations(finishedTickets);
+  return estimateWait(peopleAhead, durations, defaultServiceMinutes);
 }

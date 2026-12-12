@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  formatCountdown,
+  getRemainingNoShowSeconds,
+  NO_SHOW_SECONDS,
+} from "@/lib/queue/constants";
 
 type TicketStatus = "waiting" | "called" | "done" | "skipped" | "left";
 
@@ -10,13 +15,64 @@ type TicketData = {
   shopName: string;
   number: number;
   status: TicketStatus;
+  isPriority: boolean;
   position: number;
   peopleAhead: number;
-  estimatedWaitMinutes: number;
+  estimatedWaitLabel: string;
   isShopOpen: boolean;
+  calledAt?: string | null;
+  serverNow?: string;
+  skippedReason?: string | null;
 };
 
 const TERMINAL_STATUSES: TicketStatus[] = ["done", "skipped", "left"];
+const ALERTS_STORAGE_KEY = "qwik-alerts-enabled";
+
+function getAudioContextConstructor(): typeof AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const win = window as Window & {
+    webkitAudioContext?: typeof AudioContext;
+  };
+  return window.AudioContext || win.webkitAudioContext || null;
+}
+
+function playBeeps(ctx: AudioContext | null, count: number, frequency: number) {
+  if (!ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    for (let i = 0; i < count; i++) {
+      const start = now + i * 0.28;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.18, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.22);
+    }
+  } catch {
+    // Ignore audio playback errors on unsupported browsers.
+  }
+}
+
+function triggerVibration(pattern: number | number[]) {
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore vibration errors.
+  }
+}
 
 function findAndClearStoredSlug(token: string, shouldClear: boolean): string | null {
   try {
@@ -48,6 +104,14 @@ function TicketStatusContent() {
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [shopSlug, setShopSlug] = useState<string | null>(null);
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [turnFlash, setTurnFlash] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(NO_SHOW_SECONDS);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const almostUpFiredRef = useRef(false);
+  const yourTurnFiredRef = useRef(false);
+  const defaultTitleRef = useRef("Qwik — Live Digital Queue");
 
   const fetchTicket = useCallback(async () => {
     if (!token) return;
@@ -92,6 +156,15 @@ function TicketStatusContent() {
   }, [token]);
 
   useEffect(() => {
+    defaultTitleRef.current = document.title;
+    try {
+      if (localStorage.getItem(ALERTS_STORAGE_KEY) === "true") {
+        setAlertsEnabled(true);
+      }
+    } catch {
+      // Ignore localStorage errors.
+    }
+
     // Read slug on mount so we still know where to link if the user leaves.
     const slug = findAndClearStoredSlug(token, false);
     if (slug) {
@@ -99,7 +172,117 @@ function TicketStatusContent() {
     }
 
     fetchTicket();
+
+    return () => {
+      document.title = defaultTitleRef.current;
+    };
   }, [fetchTicket, token]);
+
+  useEffect(() => {
+    if (!ticket) return;
+
+    const isAlmostUp =
+      ticket.status === "waiting" && ticket.peopleAhead <= 1;
+    const isYourTurn = ticket.status === "called";
+
+    if (isYourTurn) {
+      document.title = `(YOUR TURN) ${ticket.shopName}`;
+      if (!yourTurnFiredRef.current) {
+        yourTurnFiredRef.current = true;
+        if (alertsEnabled) {
+          if (!audioCtxRef.current) {
+            const Ctor = getAudioContextConstructor();
+            if (Ctor) {
+              try {
+                audioCtxRef.current = new Ctor();
+              } catch {
+                // Ignore unsupported AudioContext.
+              }
+            }
+          }
+          playBeeps(audioCtxRef.current, 3, 880);
+        }
+        triggerVibration([300, 150, 300, 150, 300]);
+        setTurnFlash(true);
+        const timer = setTimeout(() => setTurnFlash(false), 3000);
+        return () => clearTimeout(timer);
+      }
+      return;
+    }
+
+    yourTurnFiredRef.current = false;
+
+    if (isAlmostUp) {
+      document.title = `(Almost up) ${ticket.shopName}`;
+      if (!almostUpFiredRef.current) {
+        almostUpFiredRef.current = true;
+        if (alertsEnabled) {
+          if (!audioCtxRef.current) {
+            const Ctor = getAudioContextConstructor();
+            if (Ctor) {
+              try {
+                audioCtxRef.current = new Ctor();
+              } catch {
+                // Ignore unsupported AudioContext.
+              }
+            }
+          }
+          playBeeps(audioCtxRef.current, 1, 660);
+        }
+        triggerVibration(200);
+      }
+      return;
+    }
+
+    if (ticket.status === "waiting" && ticket.peopleAhead > 1) {
+      almostUpFiredRef.current = false;
+    }
+
+    document.title = defaultTitleRef.current;
+  }, [ticket, alertsEnabled]);
+
+  useEffect(() => {
+    if (
+      ticket?.status !== "called" ||
+      !ticket.calledAt ||
+      !ticket.serverNow
+    ) {
+      return;
+    }
+
+    const calledAt = ticket.calledAt;
+    const clockOffsetMs = new Date(ticket.serverNow).getTime() - Date.now();
+
+    const update = () => {
+      setRemainingSeconds(
+        getRemainingNoShowSeconds(calledAt, clockOffsetMs)
+      );
+    };
+
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [ticket?.status, ticket?.calledAt, ticket?.serverNow]);
+
+  function handleEnableAlerts() {
+    const Ctor = getAudioContextConstructor();
+    if (Ctor) {
+      try {
+        if (!audioCtxRef.current) {
+          audioCtxRef.current = new Ctor();
+        }
+        playBeeps(audioCtxRef.current, 1, 520);
+      } catch {
+        // Ignore AudioContext errors.
+      }
+    }
+    try {
+      localStorage.setItem(ALERTS_STORAGE_KEY, "true");
+    } catch {
+      // Ignore localStorage errors.
+    }
+    setAlertsEnabled(true);
+  }
 
   useEffect(() => {
     if (notFoundError) return;
@@ -138,7 +321,7 @@ function TicketStatusContent() {
 
       setTicket((prev) =>
         prev
-          ? { ...prev, status: "left", position: 0, peopleAhead: 0, estimatedWaitMinutes: 0 }
+          ? { ...prev, status: "left", position: 0, peopleAhead: 0, estimatedWaitLabel: "" }
           : prev
       );
       setConfirmingLeave(false);
@@ -207,16 +390,23 @@ function TicketStatusContent() {
   }
 
   const isCalled = ticket.status === "called";
+  const isAlmostUp = ticket.status === "waiting" && ticket.peopleAhead <= 1;
   const joinHref = shopSlug ? `/q/${shopSlug}` : "/";
 
   return (
     <main
-      className={`flex min-h-screen items-center justify-center px-4 py-8 transition-colors ${
+      className={`relative flex min-h-screen items-center justify-center px-4 py-8 transition-colors ${
         isCalled ? "bg-emerald-500" : "bg-zinc-50"
       }`}
     >
+      {turnFlash && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 animate-pulse bg-white/35"
+        />
+      )}
       <div
-        className={`w-full max-w-sm rounded-2xl p-6 shadow-sm ${
+        className={`relative z-20 w-full max-w-sm rounded-2xl p-6 shadow-sm ${
           isCalled
             ? "border-2 border-white bg-white text-zinc-900 shadow-lg"
             : "border border-zinc-200 bg-white"
@@ -242,6 +432,11 @@ function TicketStatusContent() {
           <p className="mt-1 text-7xl font-black tracking-tight text-zinc-900">
             #{ticket.number}
           </p>
+          {ticket.isPriority && (
+            <span className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-0.5 text-xs font-semibold text-amber-900">
+              Priority
+            </span>
+          )}
         </div>
 
         {error && (
@@ -255,6 +450,15 @@ function TicketStatusContent() {
 
         {ticket.status === "waiting" && (
           <>
+            {isAlmostUp && (
+              <div
+                role="status"
+                className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-950"
+              >
+                You&apos;re almost up. Please stay near the counter.
+              </div>
+            )}
+
             <div className="mt-6 grid grid-cols-2 gap-3 rounded-xl bg-zinc-50 p-4 text-center">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
@@ -269,7 +473,7 @@ function TicketStatusContent() {
                   Est. wait
                 </p>
                 <p className="mt-1 text-2xl font-bold text-zinc-900">
-                  {ticket.estimatedWaitMinutes} min
+                  {ticket.estimatedWaitLabel}
                 </p>
               </div>
             </div>
@@ -278,6 +482,24 @@ function TicketStatusContent() {
               <span className="inline-block rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-700">
                 Status: Waiting
               </span>
+            </div>
+
+            <div className="mt-4 space-y-2 text-center">
+              <button
+                type="button"
+                onClick={handleEnableAlerts}
+                className={`min-h-[44px] w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  alertsEnabled
+                    ? "border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                    : "bg-indigo-600 text-white hover:bg-indigo-700"
+                }`}
+              >
+                {alertsEnabled ? "Alerts enabled (tap to test sound)" : "Enable alerts"}
+              </button>
+              <p className="text-xs text-zinc-600">
+                Vibration is not supported on iPhone; use sound and keep the
+                screen on.
+              </p>
             </div>
 
             <div className="mt-6">
@@ -328,13 +550,29 @@ function TicketStatusContent() {
         )}
 
         {ticket.status === "called" && (
-          <div className="mt-6 rounded-2xl bg-emerald-600 p-6 text-center text-white shadow-md">
-            <p className="text-3xl font-black tracking-tight">
-              It&apos;s your turn!
-            </p>
-            <p className="mt-2 text-base font-medium text-emerald-50">
-              Please head to the counter now.
-            </p>
+          <div className="mt-6 space-y-3">
+            <div className="rounded-2xl bg-emerald-600 p-6 text-center text-white shadow-md">
+              <p className="text-3xl font-black tracking-tight">
+                It&apos;s your turn!
+              </p>
+              <p className="mt-2 text-base font-medium text-emerald-50">
+                Please head to the counter now.
+              </p>
+            </div>
+
+            {ticket.calledAt && (
+              <div
+                className={`rounded-xl border px-4 py-3 text-center text-sm font-semibold ${
+                  remainingSeconds < 30
+                    ? "border-red-300 bg-red-50 text-red-700"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-800"
+                }`}
+              >
+                {remainingSeconds > 0
+                  ? `Please reach the counter in ${formatCountdown(remainingSeconds)}`
+                  : "Please hurry to the counter"}
+              </div>
+            )}
           </div>
         )}
 
@@ -350,7 +588,9 @@ function TicketStatusContent() {
         {ticket.status === "skipped" && (
           <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-center">
             <p className="text-base font-semibold text-amber-950">
-              You were skipped. Please speak to the staff.
+              {ticket.skippedReason === "no_show"
+                ? "You missed your turn. Please speak to the staff to rejoin."
+                : "You were skipped. Please speak to the staff."}
             </p>
           </div>
         )}

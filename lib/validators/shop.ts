@@ -26,3 +26,9 @@ export const ticketActionSchema = z.object({
   shopId: z.string().uuid("Invalid shop ID."),
   ticketId: z.string().uuid("Invalid ticket ID."),
 });
+
+export const togglePrioritySchema = z.object({
+  shopId: z.string().uuid("Invalid shop ID."),
+  ticketId: z.string().uuid("Invalid ticket ID."),
+  isPriority: z.boolean(),
+});

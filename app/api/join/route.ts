@@ -1,47 +1,13 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { joinQueueSchema } from "@/lib/validators/queue";
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 10;
-const ipRequests = new Map<string, { count: number; resetAt: number }>();
-
-function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
-  }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipRequests.get(ip);
-
-  if (!entry || now >= entry.resetAt) {
-    if (ipRequests.size > 1000) {
-      for (const [key, value] of ipRequests) {
-        if (now >= value.resetAt) {
-          ipRequests.delete(key);
-        }
-      }
-    }
-    ipRequests.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return false;
-  }
-
-  if (entry.count >= RATE_LIMIT_MAX) {
-    return true;
-  }
-
-  entry.count += 1;
-  return false;
-}
+const isJoinRateLimited = createRateLimiter(10, 60_000);
 
 export async function POST(request: Request) {
-  const ip = getClientIp(request);
-  if (isRateLimited(ip)) {
+  if (isJoinRateLimited(request)) {
     return NextResponse.json(
       { error: "Too many requests. Please wait a minute and try again." },
       { status: 429 }

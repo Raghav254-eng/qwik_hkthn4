@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { estimateWaitMinutes, getAverageServiceMinutes } from "@/lib/queue";
+import { getShopWaitEstimate } from "@/lib/queue";
+import { isTicketAhead } from "@/lib/queue/position";
 import { tokenParamSchema } from "@/lib/validators/queue";
 
 export async function GET(
@@ -22,7 +23,7 @@ export async function GET(
 
   const { data: ticket, error: ticketError } = await admin
     .from("tickets")
-    .select("shop_id, number, status")
+    .select("shop_id, number, status, is_priority, called_at, skipped_reason")
     .eq("token", token)
     .maybeSingle();
 
@@ -52,31 +53,33 @@ export async function GET(
 
   let peopleAhead = 0;
   let position = 0;
-  let estimatedWaitMinutes = 0;
+  let estimatedWaitLabel = "Next up";
 
   if (ticket.status === "waiting") {
-    const { count, error: countError } = await admin
+    const { data: waitingTickets, error: waitingError } = await admin
       .from("tickets")
-      .select("id", { count: "exact", head: true })
+      .select("number, is_priority")
       .eq("shop_id", shop.id)
-      .eq("status", "waiting")
-      .lt("number", ticket.number);
+      .eq("status", "waiting");
 
-    if (countError) {
+    if (waitingError) {
       return NextResponse.json(
         { error: "Could not calculate queue position." },
         { status: 500 }
       );
     }
 
-    peopleAhead = count ?? 0;
+    peopleAhead = (waitingTickets ?? []).filter((candidate) =>
+      isTicketAhead(candidate, ticket)
+    ).length;
     position = peopleAhead + 1;
 
-    const avgMinutes = await getAverageServiceMinutes(
+    const waitEstimate = await getShopWaitEstimate(
       shop.id,
+      peopleAhead,
       shop.default_service_minutes
     );
-    estimatedWaitMinutes = estimateWaitMinutes(peopleAhead, avgMinutes);
+    estimatedWaitLabel = waitEstimate.label;
   }
 
   return NextResponse.json(
@@ -84,10 +87,22 @@ export async function GET(
       shopName: shop.name,
       number: ticket.number,
       status: ticket.status,
+      isPriority: ticket.is_priority,
       position,
       peopleAhead,
-      estimatedWaitMinutes,
+      estimatedWaitLabel,
       isShopOpen: shop.is_open,
+      ...(ticket.status === "called"
+        ? {
+            calledAt: ticket.called_at,
+            serverNow: new Date().toISOString(),
+          }
+        : {}),
+      ...(ticket.status === "skipped"
+        ? {
+            skippedReason: ticket.skipped_reason,
+          }
+        : {}),
     },
     {
       headers: {
