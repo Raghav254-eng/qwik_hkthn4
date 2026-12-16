@@ -23,9 +23,32 @@ function DisplayBoardContent() {
   const [reconnecting, setReconnecting] = useState(false);
   const [highlight, setHighlight] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   const prevNowServingRef = useRef<number | null>(null);
   const hasLoadedRef = useRef(false);
+  const voiceEnabledRef = useRef(false);
+  const mutedRef = useRef(false);
+  const englishVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
+
+  const announceToken = useCallback((tokenNumber: number) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(
+        `Token ${tokenNumber}, please proceed.`
+      );
+      utterance.lang = "en-IN";
+      if (englishVoiceRef.current) {
+        utterance.voice = englishVoiceRef.current;
+      }
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Ignore speech errors on unsupported browsers.
+    }
+  }, []);
 
   const fetchDisplay = useCallback(async () => {
     if (!slug) return;
@@ -57,6 +80,9 @@ function DisplayBoardContent() {
       ) {
         setHighlight(true);
         setTimeout(() => setHighlight(false), 1600);
+        if (voiceEnabledRef.current && !mutedRef.current) {
+          announceToken(nextData.nowServing);
+        }
       }
 
       prevNowServingRef.current = nextData.nowServing;
@@ -70,7 +96,7 @@ function DisplayBoardContent() {
       setReconnecting(true);
       setLoading(false);
     }
-  }, [slug]);
+  }, [announceToken, slug]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -105,6 +131,60 @@ function DisplayBoardContent() {
       if (timeoutId) clearTimeout(timeoutId);
     };
   }, []);
+
+  useEffect(() => {
+    const supported =
+      typeof window !== "undefined" && "speechSynthesis" in window;
+    const id = setTimeout(() => {
+      setSpeechSupported(supported);
+    }, 0);
+
+    if (!supported) {
+      return () => clearTimeout(id);
+    }
+
+    const pickVoice = () => {
+      const voices = window.speechSynthesis.getVoices();
+      englishVoiceRef.current =
+        voices.find((v) => v.lang.toLowerCase() === "en-in") ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en")) ||
+        null;
+    };
+
+    pickVoice();
+    window.speechSynthesis.addEventListener("voiceschanged", pickVoice);
+    return () => {
+      clearTimeout(id);
+      window.speechSynthesis.removeEventListener("voiceschanged", pickVoice);
+      window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  function handleEnableVoice() {
+    if (!speechSupported) return;
+    voiceEnabledRef.current = true;
+    mutedRef.current = false;
+    setVoiceEnabled(true);
+    setMuted(false);
+
+    try {
+      window.speechSynthesis.cancel();
+      const unlock = new SpeechSynthesisUtterance("");
+      unlock.volume = 0;
+      window.speechSynthesis.speak(unlock);
+    } catch {
+      // Ignore unlock errors.
+    }
+  }
+
+  function handleToggleMute() {
+    const nextMuted = !muted;
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    if (nextMuted && speechSupported) {
+      window.speechSynthesis.cancel();
+    }
+  }
 
   if (loading) {
     return (
@@ -180,6 +260,47 @@ function DisplayBoardContent() {
           </span>
         </div>
       </header>
+
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        {!speechSupported ? (
+          <p className="text-xs text-zinc-400">
+            Voice is not supported in this browser
+          </p>
+        ) : !voiceEnabled ? (
+          <button
+            type="button"
+            onClick={handleEnableVoice}
+            className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2.5 text-base font-semibold text-white transition-colors hover:bg-indigo-700"
+          >
+            Enable voice
+          </button>
+        ) : (
+          <>
+            <span className="rounded-xl bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-300">
+              {muted ? "Voice muted" : "Voice on"}
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800"
+            >
+              {muted ? "Unmute" : "Mute"}
+            </button>
+            <button
+              type="button"
+              disabled={data.nowServing === null}
+              onClick={() => {
+                if (data.nowServing !== null) {
+                  announceToken(data.nowServing);
+                }
+              }}
+              className="min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-40"
+            >
+              Repeat announcement
+            </button>
+          </>
+        )}
+      </div>
 
       <section
         className={`my-8 flex flex-col items-center justify-center rounded-3xl border px-6 py-12 text-center transition-all duration-500 sm:py-16 ${

@@ -5,6 +5,7 @@ import { estimateWait, toOldestFirstDurations } from "@/lib/queue/estimate";
 import { isTicketAhead } from "@/lib/queue/position";
 import { createClient } from "@/lib/supabase/server";
 import { logoutAction } from "@/app/dashboard/actions";
+import AddWalkInCard from "@/components/AddWalkInCard";
 import CreateShopForm from "@/components/CreateShopForm";
 import OwnerQueueControls from "@/components/OwnerQueueControls";
 import ShopCard from "@/components/ShopCard";
@@ -175,23 +176,29 @@ async function DashboardContent() {
         </section>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-12">
-          <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm lg:col-span-7">
-            {queueReadError ? (
-              <p role="alert" className="text-sm text-red-600">
-                Could not load queue tickets. Please refresh the page.
-              </p>
-            ) : (
-              <OwnerQueueControls
-                shopId={shop.id}
-                averageServiceMinutes={averageServiceMinutes}
-                averageRatingToday={averageRatingToday}
-                ratingCountToday={ratingCountToday}
-                calledTicket={calledTicket}
-                serverNow={new Date().toISOString()}
-                waitingTickets={waitingTickets}
-              />
-            )}
-          </section>
+          <div className="space-y-6 lg:col-span-7">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              {queueReadError ? (
+                <p role="alert" className="text-sm text-red-600">
+                  Could not load queue tickets. Please refresh the page.
+                </p>
+              ) : (
+                <OwnerQueueControls
+                  shopId={shop.id}
+                  averageServiceMinutes={averageServiceMinutes}
+                  averageRatingToday={averageRatingToday}
+                  ratingCountToday={ratingCountToday}
+                  calledTicket={calledTicket}
+                  serverNow={new Date().toISOString()}
+                  waitingTickets={waitingTickets}
+                />
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <AddWalkInCard appUrl={appUrl} />
+            </section>
+          </div>
 
           <div className="space-y-6 lg:col-span-5">
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">

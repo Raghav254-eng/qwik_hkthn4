@@ -48,3 +48,24 @@ body {
     display: none !important;
   }
 }
+
+@media print {
+  body.printing-walkin-slip .qr-print-card,
+  body.printing-walkin-slip .qr-print-card * {
+    visibility: hidden !important;
+  }
+
+  body.printing-walkin-slip #walkin-slip,
+  body.printing-walkin-slip #walkin-slip * {
+    visibility: visible;
+  }
+
+  body.printing-walkin-slip #walkin-slip {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    border: none !important;
+    box-shadow: none !important;
+  }
+}

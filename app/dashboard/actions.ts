@@ -1,9 +1,12 @@
 "use server";
 
+import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getShopWaitEstimate, getTicketStatusByColumn } from "@/lib/queue";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { walkInNameSchema } from "@/lib/validators/queue";
 import {
   createShopSchema,
   shopActionSchema,
@@ -318,4 +321,88 @@ export async function noShowAndCallNext(
   }
 
   return {};
+}
+
+export type WalkInResult = {
+  error?: string;
+  slip?: {
+    number: number;
+    name: string;
+    token: string;
+    shopName: string;
+    peopleAhead: number;
+    estimatedWaitMinutes: number;
+  };
+};
+
+export async function addWalkIn(name: string): Promise<WalkInResult> {
+  const parsed = walkInNameSchema.safeParse(name);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid name." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "You must be logged in." };
+  }
+
+  const { data: shop, error: shopError } = await supabase
+    .from("shops")
+    .select("id, name, default_service_minutes")
+    .eq("owner_id", user.id)
+    .maybeSingle();
+
+  if (shopError || !shop) {
+    return { error: "Could not find your shop." };
+  }
+
+  const token = crypto.randomBytes(24).toString("base64url");
+  const admin = createAdminClient();
+
+  const { data: createdTicket, error: joinError } = await admin.rpc(
+    "join_queue",
+    {
+      p_shop_id: shop.id,
+      p_name: parsed.data,
+      p_token: token,
+    }
+  );
+
+  if (joinError || !createdTicket) {
+    const msg = joinError?.message || "";
+    if (msg.includes("Queue is currently closed")) {
+      return { error: "Reopen the queue to add walk-ins" };
+    }
+    if (msg.includes("Queue is full")) {
+      return { error: "The queue is full" };
+    }
+    return { error: "Could not add walk-in customer. Please try again." };
+  }
+
+  const statusResult = await getTicketStatusByColumn("token", token);
+  const peopleAhead = statusResult.ok ? statusResult.data.peopleAhead : 0;
+  const waitEstimate = await getShopWaitEstimate(
+    shop.id,
+    peopleAhead,
+    shop.default_service_minutes
+  );
+  const estimatedWaitMinutes =
+    peopleAhead <= 0 ? 0 : Math.ceil(peopleAhead * waitEstimate.avgMinutes);
+
+  revalidatePath("/dashboard");
+
+  return {
+    slip: {
+      number: createdTicket.number,
+      name: parsed.data,
+      token,
+      shopName: shop.name,
+      peopleAhead,
+      estimatedWaitMinutes,
+    },
+  };
 }
